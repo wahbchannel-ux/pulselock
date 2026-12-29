@@ -61,3 +61,32 @@ export const GAMES = [
   { name: 'EA Sports FC 27', exe: 'FC27.exe' },
   { name: 'Aion 2', exe: 'Aion2.exe' },
 ];
+
+export interface SystemStats {
+  cpu_percent: number;
+  ram_percent: number;
+  gpu_percent: number | null;
+  cpu_temp: number | null;
+  gpu_temp: number | null;
+  ssd_temp: number | null;
+  battery_percent: number | null;
+  plugged_in: boolean;
+}
+
+export const api2 = {
+  systemStats: () =>
+    call<SystemStats>('system_stats', {}, {
+      cpu_percent: 32 + Math.random() * 28,
+      ram_percent: 58 + Math.random() * 12,
+      gpu_percent: 44 + Math.random() * 30,
+      cpu_temp: 67,
+      gpu_temp: 61,
+      ssd_temp: 42,
+      battery_percent: 82,
+      plugged_in: true,
+    }),
+  applyPcBoost: (enabled: boolean) => call<CmdResult[]>('apply_pc_boost', { enabled }, [ok]),
+  laptopProfile: (turbo: boolean) => call<CmdResult[]>('laptop_profile', { turbo }, [ok]),
+  cleanSystem: () => call<CmdResult[]>('clean_system', {}, [ok]),
+  createRestorePoint: () => call<CmdResult>('create_restore_point', {}, ok),
+};
