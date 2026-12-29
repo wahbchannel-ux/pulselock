@@ -74,3 +74,29 @@ select, input {
 .switch { transition: background .25s ease, box-shadow .25s ease; }
 .switch::after { transition: left .25s cubic-bezier(.34,1.56,.64,1); }
 .switch.on { box-shadow: 0 0 14px rgba(47,124,255,.65); }
+
+/* Snowing theme: black + purple gradient with falling snow */
+[data-theme='snowing'] {
+  --bg: #050308; --card: rgba(28,16,48,.72); --border: rgba(168,85,247,.28);
+  --text: #FAF5FF; --muted: #C4B5FD; --accent: #A855F7; --good: #22C55E;
+  --warn: #F59E0B; --bad: #EF4444; --sidebar: rgba(10,5,20,.88);
+}
+[data-theme='snowing'] body, body:has([data-theme='snowing']) { background: #050308; }
+html[data-theme='snowing'] body {
+  background:
+    radial-gradient(900px 500px at 85% -10%, rgba(147,51,234,.45), transparent 60%),
+    radial-gradient(700px 500px at -10% 110%, rgba(88,28,135,.5), transparent 60%),
+    linear-gradient(160deg, #000000 0%, #12071f 45%, #2e1065 100%);
+  background-attachment: fixed;
+}
+.snow-layer { position: fixed; inset: 0; pointer-events: none; z-index: 50; overflow: hidden; }
+.snowflake {
+  position: absolute; top: -12px; border-radius: 50%;
+  background: #fff; opacity: .85;
+  box-shadow: 0 0 6px rgba(255,255,255,.9), 0 0 14px rgba(168,85,247,.7);
+  animation: snowfall linear infinite;
+}
+@keyframes snowfall {
+  0% { transform: translate3d(0,-12px,0); }
+  100% { transform: translate3d(38px,105vh,0); }
+}
