@@ -1,19 +1,21 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { api, api2, REGIONS, GAMES, PingSample, SystemStats } from './lib/api';
+import { Home, Rocket, BatteryCharging, Wifi, Thermometer, Gamepad2, ShieldCheck, Settings, Minus, Square, Copy, X, Zap, HelpCircle } from 'lucide-react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 
 type View = 'dashboard' | 'pc' | 'laptop' | 'wifi' | 'temps' | 'games' | 'backup' | 'settings';
 type Theme = 'obsidian' | 'stealth' | 'cyber' | 'daylight' | 'snowing';
 
-const NAV: { id: View; label: string; icon: string }[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: '⌂' },
-  { id: 'pc', label: 'PC & Windows Boost', icon: '🚀' },
-  { id: 'laptop', label: 'Laptop Power & Saving', icon: '🔋' },
-  { id: 'wifi', label: 'Wi-Fi & Ping Booster', icon: '📶' },
-  { id: 'temps', label: 'Temperatures & Hardware', icon: '🌡' },
-  { id: 'games', label: 'Game Library & Shortcuts', icon: '🎮' },
-  { id: 'backup', label: 'Backup & Restore', icon: '🛡' },
-  { id: 'settings', label: 'Settings & Themes', icon: '⚙' },
+const NAV: { id: View; label: string; Icon: any }[] = [
+  { id: 'dashboard', label: 'Dashboard', Icon: Home },
+  { id: 'pc', label: 'PC & Windows Boost', Icon: Rocket },
+  { id: 'laptop', label: 'Laptop Power & Saving', Icon: BatteryCharging },
+  { id: 'wifi', label: 'Wi-Fi & Ping Booster', Icon: Wifi },
+  { id: 'temps', label: 'Temperatures & Hardware', Icon: Thermometer },
+  { id: 'games', label: 'Game Library & Shortcuts', Icon: Gamepad2 },
+  { id: 'backup', label: 'Backup & Restore', Icon: ShieldCheck },
+  { id: 'settings', label: 'Settings & Themes', Icon: Settings },
 ];
 
 function Switch({ on, onClick }: { on: boolean; onClick: () => void }) {
@@ -86,7 +88,7 @@ export default function App() {
   const [cpuHist, setCpuHist] = useState<number[]>(Array.from({ length: 60 }, () => 30 + Math.random() * 25));
   const [stats, setStats] = useState<SystemStats | null>(null);
   const [dns, setDns] = useState<PingSample[]>([]);
-  const [log, setLog] = useState<string[]>(['PulseLock ready. Snapshot is saved before any tweak.']);
+  const [log, setLog] = useState<string[]>(['WahbX Tweaks ready. Snapshot is saved before any tweak.']);
   const [backups, setBackups] = useState(0);
   const [autoSwitch, setAutoSwitch] = useState(false);
   const [t, setT] = useState({
@@ -208,14 +210,16 @@ export default function App() {
       )}
       <header data-tauri-drag-region style={{ height: 48, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 16px', borderBottom: '1px solid var(--border)', background: 'var(--sidebar)' }}>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <div style={{ width: 28, height: 28, borderRadius: 8, background: '#2F7CFF', display: 'grid', placeItems: 'center', fontWeight: 900, color: '#fff' }}>P</div>
-          <strong>PulseLock</strong>
+          <img src="/logo.png" alt="WahbX" style={{ width: 34, height: 34, borderRadius: 8, pointerEvents: 'none' }} />
+          <strong style={{ pointerEvents: 'none' }}>WahbX Tweaks</strong>
           <span className="mono" style={{ fontSize: 11, color: boosted ? '#22C55E' : 'var(--muted)' }}>
             ● {boosted ? 'PROTECTED' : 'IDLE'}{admin ? '' : ' · MONITOR ONLY'}
           </span>
         </div>
-        <div style={{ display: 'flex', gap: 6, color: 'var(--muted)' }}>
-          <span title="Minimize">—</span><span title="Maximize">▢</span><span title="Close">✕</span>
+        <div style={{ display: 'flex', gap: 4 }}>
+          <button className="btn" style={{ padding: '6px 10px' }} title="Minimize" onClick={() => getCurrentWindow().minimize()}><Minus size={16} strokeWidth={1.75} /></button>
+          <button className="btn" style={{ padding: '6px 10px' }} title="Maximize" onClick={() => getCurrentWindow().toggleMaximize()}><Square size={14} strokeWidth={1.75} /></button>
+          <button className="btn" style={{ padding: '6px 10px' }} title="Close" onClick={() => getCurrentWindow().close()}><X size={16} strokeWidth={1.75} /></button>
         </div>
       </header>
 
@@ -230,7 +234,7 @@ export default function App() {
                 color: view === n.id ? '#fff' : 'var(--muted)', transition: 'all .25s ease',
               }}>
               {view === n.id && <span style={{ position: 'absolute', left: -10, top: 12, bottom: 12, width: 3, borderRadius: 3, background: '#2F7CFF', boxShadow: '0 0 12px #2F7CFF' }} />}
-              {n.icon}
+              <n.Icon size={22} strokeWidth={1.75} />
             </button>
           ))}
         </aside>
@@ -276,7 +280,7 @@ export default function App() {
                   <button className={`btn btn-primary ${boosted ? 'pulse-ring' : ''}`}
                     style={{ width: '100%', marginTop: 16, padding: 15, fontSize: 16, borderRadius: 999 }}
                     onClick={() => (boosted ? unboost() : boost())}>
-                    {boosted ? '● MATCH MODE ACTIVE' : '⚡ BOOST NOW'}
+                    {boosted ? '● MATCH MODE ACTIVE' : ' BOOST NOW'}
                   </button>
                 </section>
               </div>
@@ -307,9 +311,9 @@ export default function App() {
                 <section className="card">
                   <strong>Shortcuts</strong>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10, marginTop: 12 }}>
-                    <button className="btn" onClick={() => setView('backup')}>🛡 Backup<br /><span className="mono">{backups}</span></button>
-                    <button className="btn" onClick={() => setView('games')}>🎮 Quick Game Launch</button>
-                    <button className="btn" onClick={() => boost()}>⚡ Auto-Boost</button>
+                    <button className="btn" onClick={() => setView('backup')}> Backup<br /><span className="mono">{backups}</span></button>
+                    <button className="btn" onClick={() => setView('games')}> Quick Game Launch</button>
+                    <button className="btn" onClick={() => boost()}> Auto-Boost</button>
                     <button className="btn" onClick={() => setView('backup')}>? Help / Logs</button>
                   </div>
                 </section>
@@ -332,12 +336,12 @@ export default function App() {
           {view === 'laptop' && (
             <div style={{ display: 'grid', gap: 16 }}>
               <section className="card">
-                <strong>🔥 Laptop Turbo · Plugged-In Gaming</strong>
+                <strong> Laptop Turbo · Plugged-In Gaming</strong>
                 <p style={{ color: 'var(--muted)' }}>Ultimate Performance, CPU min/max 100%, PCIe/USB power saving off, Wi-Fi Maximum Performance.</p>
                 <button className="btn btn-primary" onClick={async () => { await snapshot(); await api2.laptopProfile(true); await api.setAdapterPowerSaving(iface, true); say('Laptop Turbo ON.'); }}>Activate Turbo</button>
               </section>
               <section className="card">
-                <strong>🔋 Battery Saver · Unplugged</strong>
+                <strong> Battery Saver · Unplugged</strong>
                 <p style={{ color: 'var(--muted)' }}>
                   Power Saver plan, CPU capped at 70% for less heat and fan noise.
                   Battery: <span className="mono">{stats?.battery_percent?.toFixed(0) ?? '—'}%</span> · {stats?.plugged_in ? 'Plugged in' : 'On battery'}
@@ -427,7 +431,7 @@ export default function App() {
           {view === 'backup' && (
             <div style={{ display: 'grid', gap: 16 }}>
               <section className="card">
-                <strong>🛡 Backup & Restore · {backups} snapshots</strong>
+                <strong> Backup & Restore · {backups} snapshots</strong>
                 <p style={{ color: 'var(--muted)' }}>A JSON snapshot is saved before every tweak. Revert All restores Wi-Fi, DNS, power plan and gaming tweaks.</p>
                 <div style={{ display: 'flex', gap: 10 }}>
                   <button className="btn" onClick={snapshot}>Save Snapshot</button>
@@ -451,7 +455,7 @@ export default function App() {
                   ['stealth', 'Stealth Monochrome'],
                   ['cyber', 'Cyber Midnight'],
                   ['daylight', 'Clean Daylight'],
-                  ['snowing', '❄ Snowing · Black & Purple'],
+                  ['snowing', 'Snowing · Black & Purple'],
                 ] as [Theme, string][]).map(([id, name]) => (
                   <button key={id} className="btn" style={{ textAlign: 'left', borderColor: theme === id ? '#2F7CFF' : undefined }}
                     onClick={() => setTheme(id)}>{name}</button>
