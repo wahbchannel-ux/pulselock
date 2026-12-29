@@ -45,9 +45,3 @@ jobs:
           if-no-files-found: error
 
 
-      - name: Upload portable exe
-        uses: actions/upload-artifact@v4
-        with:
-          name: PulseLock-Portable-exe
-          path: src-tauri/target/release/PulseLock.exe
-          if-no-files-found: warn

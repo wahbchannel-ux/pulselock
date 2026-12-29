@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::time::Instant;
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -31,7 +33,11 @@ struct PingSample {
 }
 
 fn run(program: &str, args: &[&str]) -> CmdResult {
-    match Command::new(program).args(args).output() {
+    let mut cmd = Command::new(program);
+    cmd.args(args);
+    #[cfg(windows)]
+    cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW: never flash consoles
+    match cmd.output() {
         Ok(out) => CmdResult {
             ok: out.status.success(),
             stdout: String::from_utf8_lossy(&out.stdout).to_string(),
@@ -263,17 +269,36 @@ fn ps_number(script: &str) -> Option<f64> {
 }
 
 #[tauri::command]
-fn system_stats() -> SystemStats {
-    let cpu = ps_number("(Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average").unwrap_or(0.0);
-    let ram = ps_number("$o=Get-CimInstance Win32_OperatingSystem; [math]::Round((1-$o.FreePhysicalMemory/$o.TotalVisibleMemorySize)*100,1)").unwrap_or(0.0);
-    let gpu = ps_number("((Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage' -ErrorAction SilentlyContinue).CounterSamples | Measure-Object CookedValue -Sum).Sum");
-    // Thermal zones are exposed in tenths of Kelvin on many laptops.
-    let cpu_temp = ps_number("$t=(Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction SilentlyContinue | Select-Object -First 1).CurrentTemperature; if($t){[math]::Round($t/10-273.15,1)}");
-    let gpu_temp = ps_number("$n=Get-Command nvidia-smi -ErrorAction SilentlyContinue; if($n){nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader,nounits}");
-    let ssd_temp = ps_number("(Get-PhysicalDisk -ErrorAction SilentlyContinue | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue | Select-Object -First 1).Temperature");
-    let battery = ps_number("(Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -First 1).EstimatedChargeRemaining");
-    let plugged = powershell("$b=Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -First 1; if(-not $b -or $b.BatteryStatus -eq 2){'true'}else{'false'}").stdout.trim() == "true";
-    SystemStats { cpu_percent: cpu, ram_percent: ram, gpu_percent: gpu, cpu_temp, gpu_temp, ssd_temp, battery_percent: battery, plugged_in: plugged }
+async fn system_stats() -> SystemStats {
+    // One hidden PowerShell call for everything, off the UI thread.
+    tauri::async_runtime::spawn_blocking(|| {
+        let script = r#"
+$cpu=(Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average
+$o=Get-CimInstance Win32_OperatingSystem
+$ram=[math]::Round((1-$o.FreePhysicalMemory/$o.TotalVisibleMemorySize)*100,1)
+$t=(Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction SilentlyContinue | Select-Object -First 1).CurrentTemperature
+$ct=if($t){[math]::Round($t/10-273.15,1)}else{''}
+$b=Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -First 1
+$bp=if($b){$b.EstimatedChargeRemaining}else{''}
+$pl=if(-not $b -or $b.BatteryStatus -eq 2){'true'}else{'false'}
+"$cpu|$ram|$ct|$bp|$pl"
+"#;
+        let out = powershell(script).stdout;
+        let parts: Vec<&str> = out.trim().split('|').collect();
+        let num = |i: usize| parts.get(i).and_then(|v| v.trim().parse::<f64>().ok());
+        SystemStats {
+            cpu_percent: num(0).unwrap_or(0.0),
+            ram_percent: num(1).unwrap_or(0.0),
+            gpu_percent: None,
+            cpu_temp: num(2),
+            gpu_temp: None,
+            ssd_temp: None,
+            battery_percent: num(3),
+            plugged_in: parts.get(4).map(|v| v.trim() == "true").unwrap_or(true),
+        }
+    })
+    .await
+    .unwrap_or(SystemStats { cpu_percent: 0.0, ram_percent: 0.0, gpu_percent: None, cpu_temp: None, gpu_temp: None, ssd_temp: None, battery_percent: None, plugged_in: true })
 }
 
 fn reg_add(key: &str, name: &str, kind: &str, data: &str) -> CmdResult {

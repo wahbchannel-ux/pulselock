@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, api2, REGIONS, GAMES, PingSample, SystemStats } from './lib/api';
 
 type View = 'dashboard' | 'pc' | 'laptop' | 'wifi' | 'temps' | 'games' | 'backup' | 'settings';
-type Theme = 'obsidian' | 'stealth' | 'cyber' | 'daylight';
+type Theme = 'obsidian' | 'stealth' | 'cyber' | 'daylight' | 'snowing';
 
 const NAV: { id: View; label: string; icon: string }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: '⌂' },
@@ -77,7 +77,7 @@ const tempColor = (t: number | null) => (t == null ? 'var(--muted)' : t < 65 ? '
 
 export default function App() {
   const [view, setView] = useState<View>('dashboard');
-  const [theme, setTheme] = useState<Theme>('obsidian');
+  const [theme, setTheme] = useState<Theme>('snowing');
   const [boosted, setBoosted] = useState(false);
   const [admin, setAdmin] = useState(false);
   const [iface, setIface] = useState('Wi-Fi');
@@ -111,12 +111,14 @@ export default function App() {
     const id = setInterval(async () => {
       const s = await api.pingHost(region.host);
       setPings((p) => [...p.slice(-59), s.ok && s.ms ? s.ms : p[p.length - 1] + 40]);
+    }, 2000);
+    const statsId = setInterval(async () => {
       const st = await api2.systemStats();
       setStats(st);
       setCpuHist((p) => [...p.slice(-59), st.cpu_percent]);
       if (autoSwitch) void api2.laptopProfile(st.plugged_in);
-    }, 2000);
-    return () => clearInterval(id);
+    }, 5000);
+    return () => { clearInterval(id); clearInterval(statsId); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [region, autoSwitch]);
 
@@ -185,8 +187,25 @@ export default function App() {
     { key: 'hags', title: 'Hardware GPU Scheduling', desc: 'HAGS on for lower frame latency' },
   ];
 
+  const flakes = Array.from({ length: 90 }, (_, i) => ({
+    left: (i * 37.7) % 100,
+    size: 2 + (i % 4),
+    duration: 7 + (i % 9),
+    delay: -(i % 12),
+    opacity: 0.35 + ((i * 13) % 60) / 100,
+  }));
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
+      {theme === 'snowing' && (
+        <div className="snow-layer" aria-hidden>
+          {flakes.map((f, i) => (
+            <span key={i} className="snowflake" style={{
+              left: `${f.left}%`, width: f.size, height: f.size, opacity: f.opacity,
+              animationDuration: `${f.duration}s`, animationDelay: `${f.delay}s`,
+            }} />
+          ))}
+        </div>
+      )}
       <header data-tauri-drag-region style={{ height: 48, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 16px', borderBottom: '1px solid var(--border)', background: 'var(--sidebar)' }}>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <div style={{ width: 28, height: 28, borderRadius: 8, background: '#2F7CFF', display: 'grid', placeItems: 'center', fontWeight: 900, color: '#fff' }}>P</div>
@@ -432,6 +451,7 @@ export default function App() {
                   ['stealth', 'Stealth Monochrome'],
                   ['cyber', 'Cyber Midnight'],
                   ['daylight', 'Clean Daylight'],
+                  ['snowing', '❄ Snowing · Black & Purple'],
                 ] as [Theme, string][]).map(([id, name]) => (
                   <button key={id} className="btn" style={{ textAlign: 'left', borderColor: theme === id ? '#2F7CFF' : undefined }}
                     onClick={() => setTheme(id)}>{name}</button>
