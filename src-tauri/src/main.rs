@@ -246,6 +246,109 @@ fn restore_snapshot() -> Result<Vec<CmdResult>, String> {
     Ok(results)
 }
 
+#[derive(Serialize)]
+struct SystemStats {
+    cpu_percent: f64,
+    ram_percent: f64,
+    gpu_percent: Option<f64>,
+    cpu_temp: Option<f64>,
+    gpu_temp: Option<f64>,
+    ssd_temp: Option<f64>,
+    battery_percent: Option<f64>,
+    plugged_in: bool,
+}
+
+fn ps_number(script: &str) -> Option<f64> {
+    powershell(script).stdout.trim().parse::<f64>().ok()
+}
+
+#[tauri::command]
+fn system_stats() -> SystemStats {
+    let cpu = ps_number("(Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average").unwrap_or(0.0);
+    let ram = ps_number("$o=Get-CimInstance Win32_OperatingSystem; [math]::Round((1-$o.FreePhysicalMemory/$o.TotalVisibleMemorySize)*100,1)").unwrap_or(0.0);
+    let gpu = ps_number("((Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage' -ErrorAction SilentlyContinue).CounterSamples | Measure-Object CookedValue -Sum).Sum");
+    // Thermal zones are exposed in tenths of Kelvin on many laptops.
+    let cpu_temp = ps_number("$t=(Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction SilentlyContinue | Select-Object -First 1).CurrentTemperature; if($t){[math]::Round($t/10-273.15,1)}");
+    let gpu_temp = ps_number("$n=Get-Command nvidia-smi -ErrorAction SilentlyContinue; if($n){nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader,nounits}");
+    let ssd_temp = ps_number("(Get-PhysicalDisk -ErrorAction SilentlyContinue | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue | Select-Object -First 1).Temperature");
+    let battery = ps_number("(Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -First 1).EstimatedChargeRemaining");
+    let plugged = powershell("$b=Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -First 1; if(-not $b -or $b.BatteryStatus -eq 2){'true'}else{'false'}").stdout.trim() == "true";
+    SystemStats { cpu_percent: cpu, ram_percent: ram, gpu_percent: gpu, cpu_temp, gpu_temp, ssd_temp, battery_percent: battery, plugged_in: plugged }
+}
+
+fn reg_add(key: &str, name: &str, kind: &str, data: &str) -> CmdResult {
+    run("reg", &["add", key, "/v", name, "/t", kind, "/d", data, "/f"])
+}
+
+#[tauri::command]
+fn apply_pc_boost(enabled: bool) -> Vec<CmdResult> {
+    let profile = r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
+    let games = r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games";
+    if enabled {
+        vec![
+            run("powercfg", &["-duplicatescheme", "e9a42b02-d5df-448d-aa00-03f14749eb61"]),
+            run("powercfg", &["/setactive", "e9a42b02-d5df-448d-aa00-03f14749eb61"]),
+            reg_add(r"HKLM\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff", "REG_DWORD", "1"),
+            reg_add(profile, "NetworkThrottlingIndex", "REG_DWORD", "4294967295"),
+            reg_add(profile, "SystemResponsiveness", "REG_DWORD", "0"),
+            reg_add(games, "GPU Priority", "REG_DWORD", "8"),
+            reg_add(games, "Priority", "REG_DWORD", "6"),
+            reg_add(games, "Scheduling Category", "REG_SZ", "High"),
+            reg_add(r"HKCU\Control Panel\Mouse", "MouseSpeed", "REG_SZ", "0"),
+            reg_add(r"HKCU\Control Panel\Mouse", "MouseThreshold1", "REG_SZ", "0"),
+            reg_add(r"HKCU\Control Panel\Mouse", "MouseThreshold2", "REG_SZ", "0"),
+            reg_add(r"HKCU\System\GameConfigStore", "GameDVR_Enabled", "REG_DWORD", "0"),
+            reg_add(r"HKCU\Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", "REG_DWORD", "0"),
+            reg_add(r"HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", "REG_DWORD", "2"),
+        ]
+    } else {
+        vec![
+            run("powercfg", &["/setactive", "381b4222-f694-41f0-9685-ff5bb260df2e"]),
+            reg_add(r"HKLM\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff", "REG_DWORD", "0"),
+            reg_add(profile, "NetworkThrottlingIndex", "REG_DWORD", "10"),
+            reg_add(profile, "SystemResponsiveness", "REG_DWORD", "20"),
+            reg_add(r"HKCU\System\GameConfigStore", "GameDVR_Enabled", "REG_DWORD", "1"),
+            reg_add(r"HKCU\Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", "REG_DWORD", "1"),
+        ]
+    }
+}
+
+#[tauri::command]
+fn laptop_profile(turbo: bool) -> Vec<CmdResult> {
+    if turbo {
+        vec![
+            run("powercfg", &["-duplicatescheme", "e9a42b02-d5df-448d-aa00-03f14749eb61"]),
+            run("powercfg", &["/setactive", "e9a42b02-d5df-448d-aa00-03f14749eb61"]),
+            run("powercfg", &["/setacvalueindex", "scheme_current", "sub_processor", "PROCTHROTTLEMIN", "100"]),
+            run("powercfg", &["/setacvalueindex", "scheme_current", "sub_processor", "PROCTHROTTLEMAX", "100"]),
+            run("powercfg", &["/setacvalueindex", "scheme_current", "sub_pciexpress", "ASPM", "0"]),
+            run("powercfg", &["/setacvalueindex", "scheme_current", "sub_usb", "USBSELECTIVE", "0"]),
+            run("powercfg", &["/setactive", "scheme_current"]),
+        ]
+    } else {
+        vec![
+            run("powercfg", &["/setactive", "a1841308-3541-4fab-bc81-f71556f20b4a"]),
+            run("powercfg", &["/setdcvalueindex", "scheme_current", "sub_processor", "PROCTHROTTLEMAX", "70"]),
+            run("powercfg", &["/setactive", "scheme_current"]),
+        ]
+    }
+}
+
+#[tauri::command]
+fn clean_system() -> Vec<CmdResult> {
+    vec![
+        powershell("Remove-Item \"$env:TEMP\\*\" -Recurse -Force -ErrorAction SilentlyContinue; 'temp cleaned'"),
+        powershell("Remove-Item \"$env:SystemRoot\\Prefetch\\*\" -Force -ErrorAction SilentlyContinue; 'prefetch cleaned'"),
+        run("ipconfig", &["/flushdns"]),
+    ]
+}
+
+#[tauri::command]
+fn create_restore_point() -> CmdResult {
+    powershell("Enable-ComputerRestore -Drive 'C:\\' -ErrorAction SilentlyContinue; Checkpoint-Computer -Description 'PulseLock backup' -RestorePointType 'MODIFY_SETTINGS'")
+}
+
+
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -262,7 +365,12 @@ fn main() {
             set_gaming_tweaks,
             set_power_plan,
             running_processes,
-            restore_snapshot
+            restore_snapshot,
+            system_stats,
+            apply_pc_boost,
+            laptop_profile,
+            clean_system,
+            create_restore_point
         ])
         .run(tauri::generate_context!())
         .expect("error while running PulseLock");
