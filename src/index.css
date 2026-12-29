@@ -5,8 +5,8 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
 
 :root, [data-theme='obsidian'] {
-  --bg: #0B0D11; --card: rgba(20,24,32,.75); --border: rgba(255,255,255,.08);
-  --text: #F4F7FA; --muted: #94A3B8; --accent: #00E5FF; --good: #10B981;
+  --bg: #0F111A; --card: #161A26; --border: rgba(255,255,255,.06);
+  --text: #F4F7FA; --muted: #94A3B8; --accent: #2F7CFF; --good: #10B981;
   --warn: #F59E0B; --bad: #EF4444; --sidebar: rgba(13,16,22,.85);
 }
 [data-theme='stealth'] {
@@ -66,3 +66,11 @@ select, input {
   background: var(--card); color: var(--text); border: 1px solid var(--border);
   border-radius: 10px; padding: 9px 12px; font: inherit;
 }
+
+@keyframes fadeSlide { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.view-enter { animation: fadeSlide .35s ease both; }
+.card { transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }
+.card:hover { transform: translateY(-2px); border-color: rgba(255,255,255,.14); box-shadow: 0 12px 32px rgba(0,0,0,.35); }
+.switch { transition: background .25s ease, box-shadow .25s ease; }
+.switch::after { transition: left .25s cubic-bezier(.34,1.56,.64,1); }
+.switch.on { box-shadow: 0 0 14px rgba(47,124,255,.65); }
